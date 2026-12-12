@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; form-action 'none'; base-uri 'none'">
+<title>Emergency contact card · Nymrel</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; color: #122f32; background: #f6f5ef; font: 16px/1.5 system-ui,sans-serif }
+main { width: min(1080px, 92%); margin: auto; padding-bottom: 4rem }
+header, .actions, .card-head { display: flex; justify-content: space-between; align-items: center }
+header { padding: 1.5rem 0; border-bottom: 1px solid #bccbc6 }
+header strong { font-size: 1.35rem; letter-spacing: -.04em }
+a { color: inherit; text-underline-offset: .22em }
+h1 { font: normal clamp(2.5rem, 6vw, 4.5rem)/1.04 Georgia,serif; letter-spacing: -.05em; margin: 3rem 0 1rem }
+p { margin: .6rem 0; color: #425e5e; max-width: 64ch }
+.layout { display: grid; grid-template-columns: 4fr 5fr; gap: 6%; margin-top: 2.25rem }
+label { display: block; font-weight: 650; margin-bottom: 1rem }
+span { font-weight: 400 }
+input, button { font: inherit; color: inherit; border: 1px solid #859997; border-radius: .55rem; padding: .75rem }
+input { display: block; background: white; width: 100%; margin-top: .35rem }
+button { background: transparent; cursor: pointer; font-weight: 650 }
+button[type=submit] { flex: 1; background: #125c51; color: white; border-color: #125c51 }
+button:hover { filter: brightness(.88) }
+:focus-visible { outline: 3px solid #bf5300; outline-offset: 3px }
+.actions { gap: .75rem; margin: 1.5rem 0 1rem }
+aside { padding: clamp(1rem, 3vw, 2.4rem); background: #dce9e3; border-radius: 1.4rem; align-self: start; min-width: 0 }
+aside p, form p { font-size: .93rem }
+article { container-type: inline-size; background: white; border-radius: 4% / 6%; margin-bottom: 1.5rem; box-shadow: 0 10px 24px #12352e18 }
+.card { aspect-ratio: 86/54; font: 4cqw/1.15 Arial,sans-serif; padding: 5cqw }
+.card-head { color: #ad3023; padding-bottom: 3cqw; border-bottom: .5cqw solid; font-size: 4.6cqw; font-weight: bold }
+.details { display: grid; grid-template-columns: 62% 38%; align-items: center; margin-top: 2.5cqw }
+.line { display: block; white-space: nowrap; width: 100%; font-size: 5cqw; font-weight: bold; margin: .6cqw 0 1.6cqw }
+.caption { font-size: 3.6cqw; color: #455d5b }
+.scan { text-align: center; font-size: 3.5cqw }
+#qr { aspect-ratio: 1; display: grid; place-items: center; background: #f1f4f2; margin-bottom: 1cqw }
+#qr svg { width: 100%; height: auto; display: block }
+#warning { color: #982618 }
+@media(max-width: 800px) {
+  .layout { display: block }
+  aside { margin-top: 2rem }
+  h1 { margin-top: 2rem }
+}
+@media print {
+  @page { margin: 15mm }
+  body, aside { background: white; color: black }
+  main, .layout, aside { display: block; margin: 0; padding: 0; width: auto }
+  header, h1, main > p, form, aside > p { display: none }
+  article { width: 86mm; outline: .25mm dashed #555; border-radius: 0; box-shadow: none }
+  .card { height: 54mm }
+}
+</style>
+</head>
+<body>
+<main>
+<header><strong>Nymrel</strong><a href="https://github.com/nymrel/qr-utm-generator">Open source ↗</a></header>
+<h1>Emergency contact card</h1>
+<p>Give someone a way to reach your people if your phone is locked or out of power. Print a wallet-sized card to carry with you.</p>
+<div class="layout">
+<form autocomplete="off">
+<label>Your name <span>(optional)</span><input id="owner" maxlength="24" placeholder="First name or initials" dir="auto"></label>
+<label>Who to call first<input id="contact" required maxlength="24" placeholder="Name or relationship" dir="auto"></label>
+<label>Primary phone<input id="primary" type="tel" required maxlength="24" placeholder="Include country code if traveling"></label>
+<label>Backup phone <span>(optional)</span><input id="backup" type="tel" maxlength="24" placeholder="Another trusted number"></label>
+<p id="warning" role="alert"></p>
+<div class="actions"><button type="submit">Print or save PDF</button><button type="reset">Clear</button></div>
+<p>Details stay in this tab. Anyone with the card can read them. Ask your contacts before sharing their numbers.</p>
+</form>
+<aside aria-label="Card preview">
+<article>
+<div class="card">
+<div class="card-head">Emergency contact</div>
+<div class="details">
+<div>
+<div class="caption" id="ownerLabel">Cardholder</div>
+<b class="line" id="holder" dir="auto">Your name</b>
+<div class="caption">Please call</div>
+<b class="line" id="person" dir="auto">Contact name</b>
+<b class="line" id="number">Phone number</b>
+<div id="fallback"><div class="caption">Backup</div><b class="line" id="second"></b></div>
+</div>
+<div class="scan"><div id="qr" aria-hidden="true">Enter a phone number</div>Scan to call</div>
+</div>
+</div>
+</article>
+<p><strong>Before you carry it</strong></p>
+<p>Print at 100% scale, cut along the outline and scan the code to check the number. The code contains only the primary phone number and works without a web connection.</p>
+<p>For immediate danger, call local emergency services first.</p>
+</aside>
+</div>
+</main>
+<script src="../../assets/vendor/qrcode.js"></script>
+<script src="card.js"></script>
+</body>
+</html>

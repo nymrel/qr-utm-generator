@@ -5,6 +5,14 @@ menu, or sign brought someone in.
 
 **Use it:** https://nymrel.com/tools/qr-utm-generator
 
+## Emergency contact card
+
+Open [the wallet card tool](tools/emergency-card/index.html) locally or serve it at
+`/tools/emergency-card/`. Print a primary contact and optional backup at 100% scale.
+The QR encodes a `tel:` link directly. Check it with your phone before use.
+The page works offline after loading and stores no entries. Anyone who has the
+card or saved PDF can read the numbers.
+
 ## What it does
 
 A plain QR code tells you nothing about where the scan came from. This tool attaches
