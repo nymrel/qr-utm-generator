@@ -17,6 +17,7 @@ const paths = [
   "support.js",
   "community.css",
   "community.js",
+  "sharing.js",
   "rail.js",
   "sw.js",
   "emergency-card/index.html",

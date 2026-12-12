@@ -168,7 +168,15 @@ function exportButtons(panel, getText) {
   panel.querySelector(".output").append(actions);
 }
 
+let disposeWatcher;
 function navigate() {
+  disposeWatcher?.();
+  disposeWatcher = undefined;
+  if (/^#watch=[a-f0-9]{64}$/.test(location.hash)) {
+    byId("back").hidden = false;
+    disposeWatcher = showWatcher();
+    return;
+  }
   const id = location.hash.substring(1);
   const current = tools.find((tool) => tool[0] === id);
   byId("back").hidden = !current;
@@ -532,7 +540,7 @@ function safeReturn(panel) {
   panel.insertAdjacentHTML(
     "beforeend",
     columns(
-      "<h2>Agree on a plan</h2><p>Ask someone to expect your check-in. This page cannot monitor you or automatically alert anyone.</p>" +
+      "<h2>Agree on a plan</h2><p>Ask someone to expect your check-in. Text messages require you to send them. An optional private link can alert a contact who keeps it open.</p>" +
         '<form id="trip">' +
         field("phone", "Trusted person’s mobile number", "tel", true) +
         field("destination", "Where will you be?", "text", true) +
@@ -595,13 +603,14 @@ function safeReturn(panel) {
     byId("calendar").onclick = byId("buddy").onclick = null;
   }
 
-  byId("finish").onclick = () => {
+  const sharing = mountSharing(panel, () => {
     clearPlan();
-    byId("trip").reset();
-  };
+    form.reset();
+  });
+  byId("finish").onclick = () => sharing.end();
   form.onsubmit = (event) => {
     event.preventDefault();
-    if (active) return;
+    if (active || !sharing.canStart()) return;
     const phone = value("phone").replace(/[ ().-]/g, "");
     const when = new Date(value("returnTime"));
     if (
@@ -628,6 +637,7 @@ function safeReturn(panel) {
     clearPlan();
     const phone = value("phone").replace(/[ ().-]/g, "");
     lockPlan(true);
+    sharing.prepare(when);
     active = new AbortController();
     const { signal } = active;
     const time = when.toLocaleString(undefined, {
@@ -763,12 +773,13 @@ function safeReturn(panel) {
       byId("delayText").textContent = message;
       byId("sendDelay").href = sms + encodeURIComponent(message);
       byId("extension").hidden = false;
-      byId("accepted").onclick = () => {
+      byId("accepted").onclick = async () => {
         if (proposed <= new Date()) {
           byId("tripError").textContent =
             "That time has passed. Draft a new extension.";
           return;
         }
+        if (!(await sharing.extend(proposed)) || signal.aborted) return;
         const local = new Date(
           proposed.getTime() - proposed.getTimezoneOffset() * 60000,
         );

@@ -17,7 +17,7 @@ after installing the verification dependencies in the project README.
   The user sends the messages and imports the reminder. The countdown depends
   on an open tab. An extension draft keeps the original time active until
   the user confirms agreement. Import a fresh reminder after rescheduling.
-  Opt-in device notifications require browser permission and an active tab. Contacts can import a separate pair of calendar prompts. These remain scheduled even after arrival. There is no background monitoring or automatic external escalation.
+  Opt-in device notifications require browser permission and an active tab. Contacts can import a separate pair of calendar prompts. These remain scheduled even after arrival. A contact can also opt into a live link. The open page checks every 30 seconds and prompts follow-up at the deadline and 15 minutes later. Suspended tabs and lost connections interrupt monitoring.
 - **ReliefMap** requests nationwide open disaster shelters from FEMA on demand. The feed may lag and does not confirm space. ZIP searches open Findhelp. The tool also filters Portland-area service listings. Provider links and
   directions open external sites. Address coordinates use December 2026
   [Census geocoding](https://geocoding.geo.census.gov/). Optional browser
@@ -53,11 +53,14 @@ and [data terms](https://developer.trimet.org/terms_of_use.shtml).
 
 ## Release checks
 
-Keep automatic external emergency messages disabled until a human reviewer has
-verified contact consent, cancellation, delivery failures, duplicate suppression,
-time zones and escalation behavior on real devices. Check the five messages with
-a fluent speaker for each language before treating translations as reviewed.
-Record the revision, reviewer, evidence and limitations in the release review.
+SafeReturn does not send texts or contact emergency services. Agree on a
+backup and confirm receipt directly. Only a deadline and state are stored
+in a Cloudflare Durable Object. Access expires 24 hours after the deadline.
+The tab retains the random control key in session storage. Only share the
+read-only link, whose fragment contains the SHA-256 digest of that key.
+Deploy changes to the status service from `workers/safereturn` with
+`npx wrangler deploy` before releasing a compatible client. Run the sharing
+tests for consent, lost connections, time zones, cancellation and overdue prompts.
 
 Run `node scripts/publish-community.mjs --package` to emit the static Vercel
 request. The packager derives a cache revision from the public files. On main,
@@ -65,4 +68,4 @@ the GitHub CI production job validates this package after all test jobs pass.
 Automatic Vercel publishing needs a project-authorized GitHub Actions secret
 named `COMMUNITY_VERCEL_TOKEN`. Without it the workflow records a notice.
 Set `COMMUNITY_URL` to the deployment origin including its trailing slash
-and run `npx playwright test tests/community.spec.mjs tests/offline.spec.mjs`.
+and run `npx playwright test tests/community.spec.mjs tests/offline.spec.mjs tests/sharing.spec.mjs`.

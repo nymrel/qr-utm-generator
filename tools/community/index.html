@@ -6,7 +6,7 @@
     <meta name="referrer" content="no-referrer" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://gis.fema.gov"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://gis.fema.gov https://nymrel-safereturn.johnsonjjalen.workers.dev"
     />
     <meta name="theme-color" content="#104e46" />
     <link rel="manifest" href="app.webmanifest" />
@@ -16,6 +16,7 @@
     <script defer src="rail.js"></script>
     <script defer src="languages.js"></script>
     <script defer src="support.js"></script>
+    <script defer src="sharing.js"></script>
     <script defer src="community.js"></script>
   </head>
   <body>
@@ -45,8 +46,8 @@
           alert.
         </p>
       </details>
-      Plans stay in this tab until you reload or close it. Save a copy before
-      leaving. Only share with people you trust.
+      Save a copy before reloading or leaving. Optional SafeReturn links share
+      the check-in time and status online. Only share with people you trust.
     </footer>
   </body>
 </html>

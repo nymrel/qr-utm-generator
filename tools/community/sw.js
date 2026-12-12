@@ -5,6 +5,7 @@ const offline = [
   "./",
   "index.html",
   "community.js",
+  "sharing.js",
   "support.js",
   "languages.js",
   "community.css",
@@ -58,6 +59,15 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: "window" });
+      if (event.notification.tag.startsWith("contact-")) {
+        const view = windows.find((client) =>
+          new URL(client.url).hash.startsWith(
+            "#watch=" + event.notification.tag.slice(8),
+          ),
+        );
+        if (view) await view.focus();
+        return;
+      }
       const app = windows.find(
         (client) => new URL(client.url).pathname === root.pathname,
       );
