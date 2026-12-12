@@ -14,6 +14,13 @@ The QR encodes a `tel:` link directly. Check it with your phone before use.
 The page works offline after loading and stores no entries. Anyone who has the
 card or saved PDF can read the numbers.
 
+## Community tools
+
+[Open the community toolkit](https://nymrel-community-tools.vercel.app/) for
+emergency communication, caregiver handoffs, voluntary check-ins, Portland-area
+support and rail connections, and help reading paperwork.
+[Source, coverage and data updates](tools/community/README.md).
+
 ## What it does
 
 A plain QR code tells you nothing about where the scan came from. This tool attaches
