@@ -147,3 +147,76 @@ test("facility filter links directly to the operator", async ({ page }) => {
     "https://www.oregonzoo.org/visit/accessibility",
   );
 });
+
+test.describe("SafeReturn timing", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+
+  async function prepare(page, localTime) {
+    await ready(page, "safereturn");
+    await page.clock.setFixedTime(new Date("2030-01-01T00:00:00Z"));
+    await page.fill("#phone", "2025550101");
+    await page.fill("#destination", "Trail");
+    await page.fill("#ifLate", "Call");
+    await page.fill("#returnTime", localTime);
+    await page.click("#trip button");
+  }
+
+  test("rejects skipped hours and keeps an extension through the repeated hour", async ({
+    page,
+  }) => {
+    await prepare(page, "2030-03-10T02:30");
+    await expect(page.locator("#tripError")).toContainText("skipped");
+    await page.fill("#returnTime", "2030-11-03T01:45");
+    await page.click("#trip button");
+    await expect(page.locator("#destination")).toBeDisabled();
+    await page.click("#delay");
+    await page.click("#accepted");
+    const pending = page.waitForEvent("download");
+    await page.click("#calendar");
+    const contents = await readFile(await (await pending).path(), "utf8");
+    expect(contents).toContain("DTSTART:20301103T091500Z");
+    await page.click("#finish");
+    await expect(page.locator("#destination")).toBeEnabled();
+  });
+
+  test("local alerts run once per stage and stop on cancellation", async ({
+    page,
+  }) => {
+    await prepare(page, "2030-01-01T10:00");
+    await page.evaluate(async () => {
+      window.events = [];
+      Object.defineProperty(window, "Notification", {
+        value: {
+          permission: "granted",
+          requestPermission: async () => "granted",
+        },
+      });
+      const registration = await navigator.serviceWorker.ready;
+      registration.showNotification = async (title, options) =>
+        window.events.push(options.body);
+    });
+    await page.check("#notifyMe");
+    await page.click("#delay");
+    await page.click("#accepted");
+    await expect(page.locator("#notifyMe")).toBeChecked();
+    async function wake(utc) {
+      await page.clock.setFixedTime(new Date("2030-01-01T" + utc + "Z"));
+      await page.evaluate(() => {
+        for (let i = 0; i < 3; i++) window.dispatchEvent(new Event("pageshow"));
+      });
+      return page.evaluate(() => window.events.length);
+    }
+    expect(await wake("18:00:00")).toBe(0);
+    expect(await wake("18:30:00")).toBe(1);
+    expect(await wake("18:45:00")).toBe(2);
+    await page.click("#finish");
+    await page.fill("#phone", "2025550101");
+    await page.fill("#destination", "Second trip");
+    await page.fill("#ifLate", "Call");
+    await page.fill("#returnTime", "2030-01-01T11:00");
+    await page.click("#trip button");
+    await page.check("#notifyMe");
+    await page.click("#finish");
+    expect(await wake("19:15:00")).toBe(2);
+  });
+});

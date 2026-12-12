@@ -44,6 +44,10 @@ worker.data = worker.data.replace(
   "nymrel-community-development",
   "nymrel-community-" + key,
 );
+files.push({
+  file: "release.json",
+  data: JSON.stringify({ revision, assets: key }),
+});
 const request = {
   name: "nymrel-community-tools",
   project,

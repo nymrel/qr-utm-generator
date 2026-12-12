@@ -546,7 +546,7 @@ function safeReturn(panel) {
         '<button>Prepare check-in</button></form><p role="alert" id="tripError"></p>',
       '<h2>Check-in</h2><p id="timer" role="status">Prepare a plan, then send it to your contact.</p>' +
         '<div id="ready" hidden><p class="pre" id="tripText"></p><a class="button" id="sendPlan">Open text draft</a>' +
-        "<p>Send the draft in your messages app. Import the reminder into your calendar and confirm alerts are enabled.</p>" +
+        "<p>Send the draft in your messages app. Import the reminder into your calendar and confirm alerts are enabled. To replace this plan, end it first and update your contact.</p>" +
         button("calendar", "Download reminder (.ics)") +
         "<details><summary>Trusted contact follow-up</summary><p>Ask your contact to import this separate calendar file. It prompts them at check-in time and again 15 minutes later. They should follow your agreed plan if they have not heard from you. Both reminders run even after you arrive unless removed.</p>" +
         button("buddy", "Save contact reminders (.ics)") +
@@ -564,8 +564,20 @@ function safeReturn(panel) {
         "</div>",
     ),
   );
+  const form = byId("trip");
+  const optIn = byId("notifyMe");
+  const state = byId("alertState");
   let interval;
+  let active;
+  function lockPlan(locked) {
+    for (const field of form.elements) field.disabled = locked;
+  }
   function clearPlan() {
+    if (active) {
+      active.abort();
+      active = null;
+    }
+    lockPlan(false);
     clearInterval(interval);
     byId("notifyMe").checked = false;
     byId("notifyMe").onchange = null;
@@ -582,14 +594,14 @@ function safeReturn(panel) {
     byId("tripText").textContent = byId("arrival").textContent = "";
     byId("calendar").onclick = byId("buddy").onclick = null;
   }
-  byId("trip").oninput = clearPlan;
+
   byId("finish").onclick = () => {
     clearPlan();
     byId("trip").reset();
   };
-  byId("trip").onsubmit = (event) => {
+  form.onsubmit = (event) => {
     event.preventDefault();
-    clearPlan();
+    if (active) return;
     const phone = value("phone").replace(/[ ().-]/g, "");
     const when = new Date(value("returnTime"));
     if (
@@ -602,6 +614,22 @@ function safeReturn(panel) {
         "Check your plan, use 7–15 phone digits and choose a future time.";
       return;
     }
+    // Date silently moves a nonexistent spring-forward time into the next hour.
+    if (when.getHours() !== Number(value("returnTime").slice(11, 13))) {
+      byId("tripError").textContent =
+        "That local hour is skipped by a clock change. Choose a different time.";
+      return;
+    }
+    startPlan(when);
+  };
+  function startPlan(when) {
+    const keepReminder =
+      optIn.checked && window.Notification?.permission === "granted";
+    clearPlan();
+    const phone = value("phone").replace(/[ ().-]/g, "");
+    lockPlan(true);
+    active = new AbortController();
+    const { signal } = active;
     const time = when.toLocaleString(undefined, {
       dateStyle: "medium",
       timeStyle: "long",
@@ -624,10 +652,13 @@ function safeReturn(panel) {
     byId("sendPlan").href = sms + encodeURIComponent(plan);
     byId("sendArrival").href = sms + encodeURIComponent(arrival);
     byId("ready").hidden = false;
-    const optIn = byId("notifyMe");
-    const state = byId("alertState");
+    optIn.checked = keepReminder;
+    const enabled =
+      "Device reminders enabled. Keep this tab open and use a calendar backup.";
+    if (keepReminder) state.textContent = enabled;
     optIn.onchange = async () => {
       if (!optIn.checked) {
+        void closeAlerts();
         state.textContent = "Reminders off.";
         return;
       }
@@ -637,16 +668,30 @@ function safeReturn(panel) {
           (await Notification.requestPermission()) !== "granted"
         )
           throw Error();
-        if (optIn.checked)
-          state.textContent =
-            "Device reminders enabled. Keep this tab open and use a calendar backup.";
+        if (!signal.aborted && optIn.checked) {
+          state.textContent = enabled;
+          tick();
+        }
       } catch {
+        if (signal.aborted) return;
         optIn.checked = false;
         state.textContent =
           "Device alerts unavailable. Import the calendar reminder instead.";
       }
     };
     let lastStage = 0;
+    const tag = "check-in-" + crypto.randomUUID();
+    async function closeAlerts() {
+      if (!navigator.serviceWorker?.controller || !lastStage) return;
+      try {
+        const registration = await navigator.serviceWorker.ready;
+        const notifications = await registration.getNotifications({ tag });
+        for (const notification of notifications) notification.close();
+      } catch {
+        // Some mobile browsers support display only.
+      }
+    }
+    signal.addEventListener("abort", closeAlerts, { once: true });
     function tick() {
       const minutes = Math.ceil((when - Date.now()) / 60000);
       const stage = minutes <= -15 ? 2 : minutes <= 0 ? 1 : 0;
@@ -658,16 +703,19 @@ function safeReturn(panel) {
       ) {
         lastStage = stage;
         navigator.serviceWorker.ready
-          .then((reg) =>
-            reg.showNotification("SafeReturn", {
+          .then(async (reg) => {
+            if (signal.aborted || !optIn.checked || lastStage !== stage) return;
+            await reg.showNotification("SafeReturn", {
               body:
                 stage === 1
                   ? "Check in with your contact now."
                   : "If you still need to check in, contact your person now.",
-              tag: "check-in",
-            }),
-          )
+              tag,
+            });
+            if (signal.aborted || !optIn.checked) await closeAlerts();
+          })
           .catch(() => {
+            if (signal.aborted || !optIn.checked) return;
             state.textContent =
               "Reminder unavailable. Contact your person directly.";
           });
@@ -679,6 +727,8 @@ function safeReturn(panel) {
     }
     tick();
     interval = setInterval(tick, 15000);
+    window.addEventListener("pageshow", tick, { signal });
+    document.addEventListener("visibilitychange", tick, { signal });
     byId("calendar").onclick = () =>
       saveCalendar("check-in.ics", [
         {
@@ -699,7 +749,7 @@ function safeReturn(panel) {
       const proposed = new Date(
         Math.max(when.getTime(), Date.now()) + 30 * 60000,
       );
-      proposed.setSeconds(0, 0);
+      proposed.setUTCSeconds(0, 0);
       const display = proposed.toLocaleString(undefined, {
         dateStyle: "medium",
         timeStyle: "long",
@@ -723,10 +773,11 @@ function safeReturn(panel) {
           proposed.getTime() - proposed.getTimezoneOffset() * 60000,
         );
         byId("returnTime").value = local.toISOString().slice(0, 16);
-        byId("trip").requestSubmit();
+        // Preserve the exact instant even during a repeated autumn hour.
+        startPlan(proposed);
       };
     };
-  };
+  }
 }
 
 function reliefMap(panel) {
