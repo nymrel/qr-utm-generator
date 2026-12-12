@@ -98,9 +98,12 @@ test("shelter lookup requests no location and failures remove stale listings", a
   });
   await page.click("#shelters");
   await expect(page.locator("#national")).toHaveText("Test open");
+  await page.focus("#national");
+  await expect(page.locator("#national")).toBeFocused();
   await page.click("#shelters");
   await expect(page.locator("#freshness")).toContainText("Could not verify");
   await expect(page.locator("#national")).toBeEmpty();
+  await expect(page.locator("#national")).not.toHaveAttribute("tabindex", "0");
 });
 
 test("text import stays local and keeps unfamiliar lines", async ({ page }) => {

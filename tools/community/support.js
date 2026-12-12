@@ -112,7 +112,7 @@ function nationwide(panel) {
     '<a id="finder" class="button" rel="noopener" target="_blank" hidden>Search Findhelp</a>' +
     "<h3>Disaster shelters</h3><p>Check FEMA’s national feed for shelters listed as open. Confirm current availability with local officials before traveling. Regular housing shelters are listed separately in Findhelp.</p>" +
     button("shelters", "Check FEMA listings") +
-    '<p id="freshness" role="status"></p><div id="national"></div>';
+    '<p id="freshness" role="status"></p><div id="national" role="region" aria-label="FEMA shelter listings"></div>';
   panel.append(section);
   byId("postal").inputMode = "numeric";
   byId("postal").maxLength = 5;
@@ -133,6 +133,7 @@ function nationwide(panel) {
     const status = byId("freshness");
     const results = byId("national");
     results.replaceChildren();
+    results.removeAttribute("tabindex");
     status.textContent = "Checking FEMA…";
     byId("shelters").disabled = true;
     try {
@@ -160,6 +161,7 @@ function nationwide(panel) {
         card.append(heading, document.createTextNode(address));
         results.append(card);
       }
+      if (records.length) results.tabIndex = 0;
       status.textContent =
         "FEMA returned " +
         records.length +
