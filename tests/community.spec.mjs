@@ -137,3 +137,111 @@ test("paperwork keeps notice text local and preserves unrecognized lines", async
   await expect(page.locator("#items")).toBeEmpty();
   expect(requests).toEqual([]);
 });
+
+async function downloadText(page, selector) {
+  const pending = page.waitForEvent("download");
+  await page.click(selector);
+  return readFile(await (await pending).path(), "utf8");
+}
+
+test("bilingual phrase sheet follows the language and prints with the plan", async ({
+  page,
+}) => {
+  await page.goto(base + "#lifeline");
+  await page.check("#allPhrases");
+  await page.selectOption("#language", "Español");
+  await page.fill("#near", "West gate");
+  const text = await downloadText(
+    page,
+    "#lifeline .output .row button:first-child",
+  );
+  expect(text).toContain("Necesito ayuda");
+  expect(text).toContain("I need an interpreter.");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("#phraseSheet .entry")).toHaveCount(5);
+  await expect(page.locator("#phraseSheet")).toBeVisible();
+  await expect(page.locator("#plan")).toContainText("West gate");
+});
+
+test("calendar files exclude sensitive details and completed tasks", async ({
+  page,
+}) => {
+  await page.goto(base + "#carecircle");
+  await page.fill("#carer", "Lee");
+  await page.fill("#task", "Private task");
+  await page.fill("#due", "2035-01-01T13:00");
+  await page.click("#careForm button");
+  const care = await downloadText(page, "#agenda button:text('Save reminder')");
+  expect(care).toContain("TRIGGER:-PT15M");
+  expect(care).not.toMatch(/Lee|Private task/);
+  await page.check("#agenda input");
+  await expect(
+    page.locator("#agenda button:text('Save reminder')"),
+  ).toHaveCount(0);
+  await page.goto(base + "#paperwork");
+  await page.fill("#notice", "Send private records by May 1.");
+  await page.click("#extract");
+  const date = page.locator("#items input[type=datetime-local]");
+  const save = page.locator("#items button");
+  await expect(save).toBeDisabled();
+  await date.fill("2035-04-25T12:30");
+  const deadline = await downloadText(page, "#items button");
+  expect(deadline).toContain("Review paperwork deadline");
+  expect(deadline).not.toContain("private records");
+  await page.check("#items input[type=checkbox]");
+  await expect(save).toBeDisabled();
+});
+
+test("check-in extensions require confirmation and clear old drafts", async ({
+  page,
+}) => {
+  await page.goto(base + "#safereturn");
+  await page.fill("#phone", "2025550101");
+  await page.fill("#destination", "Trail");
+  await page.fill("#ifLate", "Call");
+  await page.fill("#returnTime", "2035-05-01T10:00");
+  await page.click("#trip button");
+  expect(await downloadText(page, "#calendar")).toContain("TRIGGER:-PT10M");
+  await page.click("#delay");
+  await expect(page.locator("#sendDelay")).toHaveAttribute(
+    "href",
+    /^sms:2025550101/,
+  );
+  await expect(page.locator("#returnTime")).toHaveValue("2035-05-01T10:00");
+  await page.click("#accepted");
+  await expect(page.locator("#returnTime")).toHaveValue("2035-05-01T10:30");
+  await expect(page.locator("#sendDelay")).not.toHaveAttribute("href", /.+/);
+});
+
+test("resource list survives searches and only exports selected listings", async ({
+  page,
+}) => {
+  await page.goto(base + "#reliefmap");
+  await page.selectOption("#service", "Food");
+  await page.click("#places button");
+  await page.selectOption("#service", "Cool spaces");
+  const text = await downloadText(page, "#saveList");
+  expect(text).toContain("Blanchet House");
+  expect(text).not.toContain("Library");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("#places")).toBeHidden();
+  await expect(page.locator("#shortlist")).toBeVisible();
+  await page.emulateMedia({ media: "screen" });
+  await page.click("#shortlist article button");
+  await expect(page.locator("#shortlist")).toBeHidden();
+});
+
+test("print keeps platform details and a shared stop for transfers", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-12T18:00:00Z"));
+  await page.goto(base + "#accesspath");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("#connections")).toBeVisible();
+  await page.emulateMedia({ media: "screen" });
+  await page.click("#swap");
+  await page.selectOption("#to", "Hillsboro Airport/Fairgrounds MAX Stn");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("#connections")).toContainText("Change trains at");
+  await expect(page.locator("#connections")).toContainText("Red to Blue");
+});

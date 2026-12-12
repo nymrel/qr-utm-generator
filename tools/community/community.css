@@ -326,3 +326,32 @@ input[type="checkbox"] {
     text-decoration: none;
   }
 }
+
+button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.entry button,
+#allPhrases,
+#items input[type="datetime-local"] {
+  margin-block: 0.6rem;
+}
+#shortlist:not([hidden]) {
+  border-block: 2px solid var(--deep);
+  padding: 1rem 0;
+}
+#phraseSheet .entry {
+  line-height: 1.4;
+}
+@media print {
+  #shortlist:not([hidden]) ~ #places,
+  #lifeline
+    .output:has(#phraseSheet:not([hidden]))
+    > :is(h2:first-child, #phrase),
+  #ready #extension {
+    display: none;
+  }
+  #phraseSheet .entry {
+    padding: 0.45rem 0;
+  }
+}

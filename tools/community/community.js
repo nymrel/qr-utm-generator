@@ -40,7 +40,7 @@ const tools = [
   [
     "accesspath",
     "AccessPath",
-    "Look up direct Portland light rail trips with wheelchair boarding and plan your visit.",
+    "Find Portland light rail trips with wheelchair boarding and up to one same-platform transfer.",
     "M5 5h11a4 4 0 1 1 0 8H8a3 3 0 1 0 0 6h11 M16 16l3 3-3 3 M5 3a2 2 0 1 0 .01 0",
     accessPath,
   ],
@@ -112,6 +112,46 @@ function download(name, text, type = "text/plain") {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+
+// Only fixed titles enter calendar files. Keep names, notes and destinations local.
+function saveCalendar(filename, events) {
+  const utc = (date) =>
+    date.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Nymrel//Community Tools//EN",
+  ];
+  for (const { when, title, advance } of events) {
+    lines.push(
+      "BEGIN:VEVENT",
+      "UID:" + crypto.randomUUID() + "@nymrel.com",
+      "DTSTAMP:" + utc(new Date()),
+      "DTSTART:" + utc(when),
+      "DTEND:" + utc(new Date(when.getTime() + 300000)),
+      "SUMMARY:" + title,
+    );
+    if (advance && when.getTime() - advance * 60000 > Date.now()) {
+      lines.push(
+        "BEGIN:VALARM",
+        "TRIGGER:-PT" + advance + "M",
+        "ACTION:DISPLAY",
+        "DESCRIPTION:" + title + " in " + advance + " minutes",
+        "END:VALARM",
+      );
+    }
+    lines.push(
+      "BEGIN:VALARM",
+      "TRIGGER:PT0S",
+      "ACTION:DISPLAY",
+      "DESCRIPTION:" + title,
+      "END:VALARM",
+      "END:VEVENT",
+    );
+  }
+  lines.push("END:VCALENDAR", "");
+  download(filename, lines.join("\r\n"), "text/calendar");
 }
 
 function exportButtons(panel, getText) {
@@ -218,6 +258,7 @@ function lifeline(panel) {
         '<a href="../emergency-card/index.html" target="_blank" rel="noopener">Make a wallet contact card</a>',
       '<h2>Show this message</h2><p id="phrase" aria-live="polite"></p>' +
         button("enlarge", "Full screen") +
+        '<label class="check screen"><input type="checkbox" id="allPhrases"><span>Include all five messages in the selected language and English</span></label><div id="phraseSheet" hidden></div>' +
         '<h2 class="entry">If we get separated</h2><div id="plan" class="pre"></div>' +
         "<p>Only travel if it is safe. Follow local emergency instructions.</p>",
     ),
@@ -227,6 +268,21 @@ function lifeline(panel) {
     byId("phrase").lang = ["en", "es", "fr", "zh-Hans"][index];
     byId("phrase").textContent =
       phrases[value("language")][byId("message").selectedIndex];
+    const sheet = byId("phraseSheet");
+    sheet.hidden = !byId("allPhrases").checked;
+    sheet.replaceChildren();
+    if (!sheet.hidden) {
+      phrases[value("language")].forEach((phrase, i) => {
+        const row = document.createElement("div");
+        row.className = "entry";
+        const translation = document.createElement("strong");
+        translation.lang = byId("phrase").lang;
+        translation.textContent = phrase;
+        row.append(translation);
+        if (index) row.append(document.createElement("br"), phrases.English[i]);
+        sheet.append(row);
+      });
+    }
     byId("plan").textContent = ["near", "far", "trusted", "pickup"]
       .map(
         (id) =>
@@ -242,7 +298,12 @@ function lifeline(panel) {
   update();
   exportButtons(
     panel,
-    () => byId("phrase").textContent + "\n\n" + byId("plan").textContent,
+    () =>
+      (byId("phraseSheet").hidden
+        ? byId("phrase").textContent
+        : byId("phraseSheet").innerText) +
+      "\n\n" +
+      byId("plan").textContent,
   );
 }
 
@@ -259,7 +320,7 @@ function careCircle(panel) {
         "<button>Add to plan</button></form><p>Keep private details out of shared copies. Download a plan to continue on another device.</p>" +
         button("savePlan", "Download editable plan") +
         '<label>Open a saved plan<input type="file" id="loadPlan" accept=".json"></label><p role="alert" id="careError"></p>',
-      '<h2>Care handoff</h2><p role="status" id="progress"></p><div id="agenda"></div>',
+      '<h2>Care handoff</h2><p class="screen">Import reminders into your calendar. Alerts use the type and time only. Check your calendar settings and remove old reminders after changes.</p><p role="status" id="progress"></p><div id="agenda"></div>',
     ),
   );
   const format = (item) =>
@@ -286,6 +347,20 @@ function careCircle(panel) {
         escapeText(format(item)) +
         "</span></label>" +
         button("remove" + index, "Remove");
+      if (!item.done && new Date(item.due) > new Date()) {
+        const reminder = document.createElement("button");
+        reminder.type = "button";
+        reminder.textContent = "Save reminder (.ics)";
+        reminder.onclick = () =>
+          saveCalendar("care.ics", [
+            {
+              when: new Date(item.due),
+              title: "CareCircle " + item.kind,
+              advance: 15,
+            },
+          ]);
+        div.append(" ", reminder);
+      }
       const box = div.querySelector("input");
       box.checked = item.done;
       box.onchange = () => {
@@ -379,6 +454,12 @@ function safeReturn(panel) {
         '<div id="ready" hidden><p class="pre" id="tripText"></p><a class="button" id="sendPlan">Open text draft</a>' +
         "<p>Send the draft in your messages app. Import the reminder into your calendar and confirm alerts are enabled.</p>" +
         button("calendar", "Download reminder (.ics)") +
+        "<p>Includes a 10-minute warning when time permits. Calendar reminders are separate from this page.</p>" +
+        "<h3>Running late?</h3>" +
+        button("delay", "Draft a 30-minute extension") +
+        '<div id="extension" hidden><p id="delayText"></p><a class="button" id="sendDelay">Open update draft</a><p>Keep the original check-in until your contact agrees. Then replace your calendar reminder.</p>' +
+        button("accepted", "Contact confirmed the new time") +
+        "</div>" +
         '<h3>When you arrive</h3><p id="arrival"></p><a class="button" id="sendArrival">Open arrival draft</a>' +
         "<p>Confirm delivery with your contact before ending this plan.</p>" +
         button("finish", "End and clear plan") +
@@ -388,6 +469,10 @@ function safeReturn(panel) {
   let interval;
   function clearPlan() {
     clearInterval(interval);
+    byId("extension").hidden = true;
+    byId("delayText").textContent = "";
+    byId("sendDelay").removeAttribute("href");
+    byId("delay").onclick = byId("accepted").onclick = null;
     byId("ready").hidden = true;
     byId("timer").textContent = "Prepare a plan, then send it to your contact.";
     byId("tripError").textContent = "";
@@ -447,29 +532,44 @@ function safeReturn(panel) {
     }
     tick();
     interval = setInterval(tick, 15000);
-    byId("calendar").onclick = () => {
-      const utc = (date) =>
-        date.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
-      const calendar = [
-        "BEGIN:VCALENDAR",
-        "VERSION:2.0",
-        "PRODID:-//Nymrel//SafeReturn//EN",
-        "BEGIN:VEVENT",
-        "UID:" + crypto.randomUUID() + "@nymrel.com",
-        "DTSTAMP:" + utc(new Date()),
-        "DTSTART:" + utc(when),
-        "DTEND:" + utc(new Date(when.getTime() + 300000)),
-        "SUMMARY:Check in with your trusted contact",
-        "BEGIN:VALARM",
-        "TRIGGER:PT0S",
-        "ACTION:DISPLAY",
-        "DESCRIPTION:Time to check in",
-        "END:VALARM",
-        "END:VEVENT",
-        "END:VCALENDAR",
-        "",
-      ];
-      download("check-in.ics", calendar.join("\r\n"), "text/calendar");
+    byId("calendar").onclick = () =>
+      saveCalendar("check-in.ics", [
+        {
+          when,
+          title: "Check in with your trusted contact",
+          advance: 10,
+        },
+      ]);
+    byId("delay").onclick = () => {
+      const proposed = new Date(
+        Math.max(when.getTime(), Date.now()) + 30 * 60000,
+      );
+      proposed.setSeconds(0, 0);
+      const display = proposed.toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "long",
+      });
+      const message =
+        "I’m running late for " +
+        value("destination") +
+        ". Can we move my check-in to " +
+        display +
+        "? Please confirm.";
+      byId("delayText").textContent = message;
+      byId("sendDelay").href = sms + encodeURIComponent(message);
+      byId("extension").hidden = false;
+      byId("accepted").onclick = () => {
+        if (proposed <= new Date()) {
+          byId("tripError").textContent =
+            "That time has passed. Draft a new extension.";
+          return;
+        }
+        const local = new Date(
+          proposed.getTime() - proposed.getTimezoneOffset() * 60000,
+        );
+        byId("returnTime").value = local.toISOString().slice(0, 16);
+        byId("trip").requestSubmit();
+      };
     };
   };
 }
@@ -565,6 +665,57 @@ function reliefMap(panel) {
           '<p id="locationNote" role="status">Optional. Your location stays in this tab.</p><p id="resultCount" role="status"></p><div id="places"></div>',
       ),
   );
+  const saved = new Set();
+  const shortlist = document.createElement("section");
+  shortlist.hidden = true;
+  shortlist.id = "shortlist";
+  byId("places").before(shortlist);
+  function renderSaved() {
+    shortlist.hidden = saved.size === 0;
+    shortlist.innerHTML =
+      "<h3>My resource list</h3><p>Call ahead to confirm hours and availability. For referrals, call 211.</p>";
+    const lines = [];
+    for (const place of saved) {
+      const [kind, name, address, info, source, phone] = place;
+      const text = [
+        kind + " · " + name,
+        address,
+        phone,
+        info,
+        source || library,
+      ]
+        .filter(Boolean)
+        .join("\n");
+      lines.push(text);
+      const card = document.createElement("article");
+      card.className = "pre entry";
+      card.textContent = text;
+      const remove = document.createElement("button");
+      remove.className = "secondary";
+      remove.textContent = "Remove";
+      remove.onclick = () => {
+        saved.delete(place);
+        renderSaved();
+        filter();
+      };
+      card.append(document.createElement("br"), remove);
+      shortlist.append(card);
+    }
+    shortlist.insertAdjacentHTML(
+      "beforeend",
+      '<div class="row">' +
+        button("saveList", "Save list", "primary") +
+        button("printList", "Print list") +
+        "</div>",
+    );
+    byId("saveList").onclick = () =>
+      download(
+        "resources.txt",
+        "Call ahead to confirm hours and availability. For referrals, call 211.\n\n" +
+          lines.join("\n\n"),
+      );
+    byId("printList").onclick = () => window.print();
+  }
   function filter() {
     const results = places.filter(
       (place) =>
@@ -611,6 +762,22 @@ function reliefMap(panel) {
           "</article>",
       )
       .join("");
+    byId("places")
+      .querySelectorAll("article")
+      .forEach((article, index) => {
+        const place = results[index];
+        const add = document.createElement("button");
+        add.className = "secondary";
+        add.textContent = saved.has(place) ? "Added to list" : "Add to list";
+        add.disabled = saved.has(place);
+        add.onclick = () => {
+          saved.add(place);
+          add.disabled = true;
+          add.textContent = "Added to list";
+          renderSaved();
+        };
+        article.append(document.createElement("br"), add);
+      });
   }
   const nearby = byId("nearby");
   const note = byId("locationNote");
@@ -646,6 +813,65 @@ function reliefMap(panel) {
   filter();
 }
 
+// A station name can cover several platforms. Only join trips at the exact same stop ID.
+function transferOptions(from, to) {
+  const options = new Map();
+  for (const [first, outbound] of rail.patterns) {
+    const start = outbound.findIndex((id) => rail.names[id] === from);
+    if (start < 0) continue;
+    for (const [second, inbound] of rail.patterns) {
+      if (first === second) continue;
+      const end = inbound.findIndex((id) => rail.names[id] === to);
+      if (end <= 0) continue;
+      for (let i = start + 1; i < outbound.length; i++) {
+        const stop = outbound[i];
+        const j = inbound.indexOf(stop);
+        if (j < 0 || j >= end) continue;
+        const key = [first, second, stop].join("-");
+        const legs = i - start + end - j;
+        if (!options.has(key) || legs < options.get(key).legs) {
+          options.set(key, {
+            first,
+            second,
+            board: outbound[start],
+            stop,
+            exit: inbound[end],
+            legs,
+          });
+        }
+      }
+    }
+  }
+  if (!options.size)
+    return "No direct or same-platform match. Check the trip planner for other transfers.";
+  const stopLink = (id) =>
+    link(
+      "https://trimet.org/home/stop/" + id,
+      rail.names[id] + " (#" + id + ")",
+    );
+  return (
+    "<p>Possible same-platform transfers. Verify that both trains run when you need them.</p>" +
+    [...options.values()]
+      .sort((a, b) => a.legs - b.legs)
+      .slice(0, 3)
+      .map(
+        (option) =>
+          '<article class="entry"><h3>' +
+          escapeText(option.first) +
+          " to " +
+          escapeText(option.second) +
+          "</h3>Board at " +
+          stopLink(option.board) +
+          "<br>Change trains at " +
+          stopLink(option.stop) +
+          "<br>Exit at " +
+          stopLink(option.exit) +
+          "</article>",
+      )
+      .join("")
+  );
+}
+
 function accessPath(panel) {
   const stations = [...new Set(Object.values(rail.names))].sort((a, b) =>
     a.localeCompare(b),
@@ -675,7 +901,7 @@ function accessPath(panel) {
         " through " +
         date(rail.end) +
         ".</small>",
-      '<h2>Direct connections</h2><div id="connections" role="status"></div>' +
+      '<h2>Trip options</h2><div id="connections" aria-live="polite"></div><p>Confirm train direction, service times and elevator status with TriMet before traveling.</p>' +
         "<h3>Station features</h3><p>Look for raised lettering and Braille at stations and boarding ramps on trains. " +
         link("https://trimet.org/access/max.htm", "Accessibility guide") +
         "</p><h3>Confirm before leaving</h3>" +
@@ -728,8 +954,7 @@ function accessPath(panel) {
       ? "Schedule expired. Use the operator’s trip planner."
       : from === to
         ? "Choose two different stations."
-        : [...direct.values()].join("") ||
-          "No direct match in this schedule. Check the trip planner for transfers.";
+        : [...direct.values()].join("") || transferOptions(from, to);
   }
   byId("swap").onclick = () => {
     const previous = value("from");
@@ -810,9 +1035,43 @@ function paperwork(panel) {
       box.onchange = () => {
         task.done = box.checked;
         render();
-        byId("items").querySelectorAll("input")[index].focus();
+        byId("items").querySelectorAll("input[type=checkbox]")[index].focus();
       };
       byId("items").append(label);
+      if (task.type === "Confirm deadline") {
+        const controls = document.createElement("div");
+        controls.className = "entry";
+        const date = document.createElement("input");
+        date.type = "datetime-local";
+        date.setAttribute("aria-label", "Reminder for " + task.text);
+        date.value = task.reminder || "";
+        const save = document.createElement("button");
+        save.textContent = "Save reminder (.ics)";
+        const hint = document.createElement("p");
+        function updateReminder() {
+          task.reminder = date.value;
+          save.disabled = task.done || !(new Date(date.value) > new Date());
+          hint.textContent = task.done
+            ? "Completed"
+            : date.value && save.disabled
+              ? "Choose a future reminder time."
+              : "Confirm the deadline with the office. Choose your own reminder time (local).";
+        }
+        date.oninput = updateReminder;
+        save.onclick = () => {
+          updateReminder();
+          if (!save.disabled)
+            saveCalendar("paperwork.ics", [
+              {
+                when: new Date(task.reminder),
+                title: "Review paperwork deadline",
+              },
+            ]);
+        };
+        updateReminder();
+        controls.append(hint, date, save);
+        byId("items").append(controls);
+      }
     });
   }
   byId("extra").onsubmit = (event) => {
@@ -882,7 +1141,13 @@ function paperwork(panel) {
       tasks
         .map(
           (task) =>
-            (task.done ? "[x] " : "[ ] ") + task.type + " — " + task.text,
+            (task.done ? "[x] " : "[ ] ") +
+            task.type +
+            " — " +
+            task.text +
+            (task.reminder && !task.done
+              ? "\nReminder (local) " + task.reminder.replace("T", " ")
+              : ""),
         )
         .join("\n") +
       "\n\n" +
