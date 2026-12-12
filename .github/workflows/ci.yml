@@ -113,3 +113,25 @@ jobs:
           online-audits: false
           advanced-security: false
           annotations: true
+
+  community-production:
+    name: Community production
+    needs: [static-contract, browser-contract, workflow-security]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'nymrel/qr-utm-generator'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate the static release
+        run: node scripts/publish-community.mjs --package > /dev/null
+      - name: Deploy when the project credential is configured
+        env:
+          COMMUNITY_VERCEL_TOKEN: ${{ secrets.COMMUNITY_VERCEL_TOKEN }}
+        run: |
+          if [ -z "$COMMUNITY_VERCEL_TOKEN" ]; then
+            echo "::notice::Release validated. Automatic deployment needs COMMUNITY_VERCEL_TOKEN."
+            exit 0
+          fi
+          node scripts/publish-community.mjs

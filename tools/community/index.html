@@ -6,11 +6,16 @@
     <meta name="referrer" content="no-referrer" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://gis.fema.gov"
     />
+    <meta name="theme-color" content="#104e46" />
+    <link rel="manifest" href="app.webmanifest" />
+    <link rel="apple-touch-icon" href="app-192.png" />
     <title>Community tools · Nymrel</title>
     <link rel="stylesheet" href="community.css" />
     <script defer src="rail.js"></script>
+    <script defer src="languages.js"></script>
+    <script defer src="support.js"></script>
     <script defer src="community.js"></script>
   </head>
   <body>
@@ -26,6 +31,20 @@
     </header>
     <main id="main"></main>
     <footer>
+      <details>
+        <summary>Install and use offline</summary>
+        <p id="offlineState">Checking offline support…</p>
+        <p>
+          On iPhone, use Share → Add to Home Screen in Safari. On Android or
+          desktop, choose Install app in your browser menu. Open the installed
+          app online once before traveling.
+        </p>
+        <p>
+          External directories, service alerts and directions need a connection.
+          Check-in texts need mobile service. Opening an app never sends an
+          alert.
+        </p>
+      </details>
       Plans stay in this tab until you reload or close it. Save a copy before
       leaving. Only share with people you trust.
     </footer>

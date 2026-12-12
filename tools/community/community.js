@@ -33,7 +33,7 @@ const tools = [
   [
     "reliefmap",
     "ReliefMap",
-    "Find food, shelter referrals, cool spaces and other support in Portland, Oregon.",
+    "Find US disaster shelters, search by ZIP and explore Portland resources.",
     "M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z M12 6a3 3 0 1 0 .01 0",
     reliefMap,
   ],
@@ -187,6 +187,9 @@ function navigate() {
         current[2] +
         "</p>";
       current[4](panel);
+      if (id === "reliefmap") nationwide(panel);
+      if (id === "accesspath") accessiblePlaces(panel);
+      if (id === "paperwork") paperworkFiles(panel);
     } else {
       panel.innerHTML =
         '<h1 tabindex="-1">Community tools</h1><p class="intro">Free tools for planning ahead and finding help. No sign-in needed.</p><div class="grid">' +
@@ -214,6 +217,18 @@ function navigate() {
 }
 
 function lifeline(panel) {
+  const fields = [
+    "near",
+    "far",
+    "trusted",
+    "pickup",
+    "profileName",
+    "allergies",
+    "medicines",
+    "accessNeeds",
+    "evacuation",
+    "supplies",
+  ];
   const phrases = {
     English: [
       "I need help. Please call emergency services.",
@@ -244,10 +259,15 @@ function lifeline(panel) {
       "我需要一位口译员。",
     ],
   };
+  const codes = ["en", "es", "fr", "zh-Hans"];
+  for (const [name, code, ...messages] of languages) {
+    phrases[name] = messages;
+    codes.push(code);
+  }
   panel.insertAdjacentHTML(
     "beforeend",
     columns(
-      "<h2>Communication card</h2>" +
+      "<h2>Communication card</h2><p>Translations are drafts. Review with a fluent speaker before relying on a printed card.</p>" +
         select("message", "What you want to say", phrases.English) +
         select("language", "Show in", Object.keys(phrases)) +
         "<h2>Family meeting plan</h2>" +
@@ -255,17 +275,29 @@ function lifeline(panel) {
         field("far", "Alternate place outside the area") +
         field("trusted", "Out-of-area contact and phone") +
         field("pickup", "Who helps with pickup or transport?") +
+        field("evacuation", "Evacuation route and backup destination") +
+        field(
+          "supplies",
+          "Where are your supplies, chargers and copies of documents?",
+        ) +
+        "<details><summary>Optional medical card</summary><p>Enter only details you want to share. Printing and text exports include these details in plain text.</p>" +
+        field("profileName", "Name") +
+        field("allergies", "Allergies and reactions") +
+        field("medicines", "Current medicines") +
+        field("accessNeeds", "Communication or mobility needs") +
+        "</details>" +
         '<a href="../emergency-card/index.html" target="_blank" rel="noopener">Make a wallet contact card</a>',
       '<h2>Show this message</h2><p id="phrase" aria-live="polite"></p>' +
         button("enlarge", "Full screen") +
         '<label class="check screen"><input type="checkbox" id="allPhrases"><span>Include all five messages in the selected language and English</span></label><div id="phraseSheet" hidden></div>' +
-        '<h2 class="entry">If we get separated</h2><div id="plan" class="pre"></div>' +
+        '<h2 class="entry">If we get separated</h2><div id="plan" class="pre"></div><article id="medical" class="pre entry" hidden></article>' +
         "<p>Only travel if it is safe. Follow local emergency instructions.</p>",
     ),
   );
   function update() {
     const index = byId("language").selectedIndex;
-    byId("phrase").lang = ["en", "es", "fr", "zh-Hans"][index];
+    byId("phrase").lang = codes[index];
+    byId("phrase").dir = "auto";
     byId("phrase").textContent =
       phrases[value("language")][byId("message").selectedIndex];
     const sheet = byId("phraseSheet");
@@ -277,13 +309,25 @@ function lifeline(panel) {
         row.className = "entry";
         const translation = document.createElement("strong");
         translation.lang = byId("phrase").lang;
+        translation.dir = "auto";
         translation.textContent = phrase;
         row.append(translation);
         if (index) row.append(document.createElement("br"), phrases.English[i]);
         sheet.append(row);
       });
     }
-    byId("plan").textContent = ["near", "far", "trusted", "pickup"]
+    const medical = ["profileName", "allergies", "medicines", "accessNeeds"];
+    const filled = medical.filter((id) => value(id));
+    byId("medical").hidden = !filled.length;
+    byId("medical").textContent = filled.length
+      ? "Emergency information\n" +
+        [...filled, "trusted"]
+          .filter((id) => value(id))
+          .map((id) => byId(id).labels[0].textContent + " — " + value(id))
+          .join("\n")
+      : "";
+    byId("plan").textContent = fields
+      .filter((id, i) => !medical.includes(id) && (i < 4 || value(id)))
       .map(
         (id) =>
           byId(id).labels[0].textContent +
@@ -293,6 +337,25 @@ function lifeline(panel) {
       .join("\n\n");
   }
   panel.oninput = update;
+  encryptedFile(
+    panel,
+    "Keep an encrypted emergency profile",
+    () =>
+      Object.fromEntries(
+        [...fields, "language", "message"].map((id) => [id, value(id)]),
+      ),
+    (data) => {
+      const ids = [...fields, "language", "message"];
+      if (
+        !ids.every((id) => typeof data[id] === "string") ||
+        !Object.hasOwn(phrases, data.language) ||
+        !phrases.English.includes(data.message)
+      )
+        throw Error();
+      for (const id of ids) byId(id).value = data[id];
+      update();
+    },
+  );
   byId("enlarge").hidden = !document.fullscreenEnabled;
   byId("enlarge").onclick = () => byId("phrase").requestFullscreen();
   update();
@@ -303,17 +366,21 @@ function lifeline(panel) {
         ? byId("phrase").textContent
         : byId("phraseSheet").innerText) +
       "\n\n" +
-      byId("plan").textContent,
+      byId("plan").textContent +
+      "\n\n" +
+      byId("medical").textContent,
   );
 }
 
 function careCircle(panel) {
   let entries = [];
+  const kinds = ["Task", "Appointment", "Handoff", "Medication log"];
   panel.insertAdjacentHTML(
     "beforeend",
     columns(
       '<form id="careForm"><h2>Add to the schedule</h2>' +
-        select("kind", "Type", ["Task", "Appointment", "Handoff"]) +
+        select("kind", "Type", kinds) +
+        '<p id="medNote" hidden>Record a dose already taken, with its name, amount and actual time. Check the existing log first.</p>' +
         field("task", "What needs doing?", "text", true) +
         field("carer", "Assigned to", "text", true) +
         field("due", "When (local time)", "datetime-local", true) +
@@ -323,6 +390,9 @@ function careCircle(panel) {
       '<h2>Care handoff</h2><p class="screen">Import reminders into your calendar. Alerts use the type and time only. Check your calendar settings and remove old reminders after changes.</p><p role="status" id="progress"></p><div id="agenda"></div>',
     ),
   );
+  byId("kind").onchange = () => {
+    byId("medNote").hidden = value("kind") !== "Medication log";
+  };
   const format = (item) =>
     item.kind +
     " · " +
@@ -363,6 +433,7 @@ function careCircle(panel) {
       }
       const box = div.querySelector("input");
       box.checked = item.done;
+      box.disabled = item.kind === "Medication log";
       box.onchange = () => {
         item.done = box.checked;
         refresh();
@@ -378,16 +449,54 @@ function careCircle(panel) {
   byId("careForm").onsubmit = (event) => {
     event.preventDefault();
     if (!value("task") || !value("carer")) return;
+    const logged = value("kind") === "Medication log";
+    if (logged && new Date(value("due")) > new Date()) {
+      byId("careError").textContent =
+        "Enter the actual time for a past dose. Use Task for a future reminder.";
+      return;
+    }
+    byId("careError").textContent = "";
+    byId("medNote").hidden = true;
     entries.push({
       kind: value("kind"),
       task: value("task"),
       carer: value("carer"),
       due: value("due"),
-      done: false,
+      done: logged,
     });
     event.target.reset();
     refresh();
   };
+  function validatePlan(items) {
+    if (
+      !Array.isArray(items) ||
+      !items.every(
+        (item) =>
+          kinds.includes(item.kind) &&
+          (item.kind !== "Medication log" ||
+            (item.done && Date.parse(item.due) <= Date.now())) &&
+          typeof item.done === "boolean" &&
+          [item.task, item.carer].every(
+            (text) =>
+              typeof text === "string" && text.trim() && text.length <= 220,
+          ) &&
+          typeof item.due === "string" &&
+          /^\d{4,}-\d\d-\d\dT\d\d:\d\d$/.test(item.due) &&
+          Number.isFinite(Date.parse(item.due)),
+      )
+    )
+      throw Error();
+  }
+  encryptedFile(
+    panel,
+    "Share an encrypted handoff",
+    () => entries,
+    (items) => {
+      validatePlan(items);
+      entries = items;
+      refresh();
+    },
+  );
   byId("savePlan").onclick = () =>
     download("care-plan.json", JSON.stringify(entries), "application/json");
   byId("loadPlan").onchange = async (event) => {
@@ -398,22 +507,7 @@ function careCircle(panel) {
     try {
       if (file.size > 2000000) throw Error();
       const items = JSON.parse(await file.text());
-      if (
-        !Array.isArray(items) ||
-        !items.every(
-          (item) =>
-            ["Task", "Appointment", "Handoff"].includes(item.kind) &&
-            typeof item.done === "boolean" &&
-            [item.task, item.carer].every(
-              (text) =>
-                typeof text === "string" && text.trim() && text.length <= 220,
-            ) &&
-            typeof item.due === "string" &&
-            /^\d{4,}-\d\d-\d\dT\d\d:\d\d$/.test(item.due) &&
-            Number.isFinite(Date.parse(item.due)),
-        )
-      )
-        throw Error();
+      validatePlan(items);
       if (
         entries.length &&
         !confirm("Replace this tab’s plan with the saved plan?")
@@ -454,7 +548,11 @@ function safeReturn(panel) {
         '<div id="ready" hidden><p class="pre" id="tripText"></p><a class="button" id="sendPlan">Open text draft</a>' +
         "<p>Send the draft in your messages app. Import the reminder into your calendar and confirm alerts are enabled.</p>" +
         button("calendar", "Download reminder (.ics)") +
+        "<details><summary>Trusted contact follow-up</summary><p>Ask your contact to import this separate calendar file. It prompts them at check-in time and again 15 minutes later. They should follow your agreed plan if they have not heard from you. Both reminders run even after you arrive unless removed.</p>" +
+        button("buddy", "Save contact reminders (.ics)") +
+        "</details>" +
         "<p>Includes a 10-minute warning when time permits. Calendar reminders are separate from this page.</p>" +
+        '<label class="check screen"><input type="checkbox" id="notifyMe"><span>Show a device reminder at check-in and 15 minutes later while this tab is running.</span></label><p id="alertState" role="status"></p>' +
         "<h3>Running late?</h3>" +
         button("delay", "Draft a 30-minute extension") +
         '<div id="extension" hidden><p id="delayText"></p><a class="button" id="sendDelay">Open update draft</a><p>Keep the original check-in until your contact agrees. Then replace your calendar reminder.</p>' +
@@ -469,6 +567,9 @@ function safeReturn(panel) {
   let interval;
   function clearPlan() {
     clearInterval(interval);
+    byId("notifyMe").checked = false;
+    byId("notifyMe").onchange = null;
+    byId("alertState").textContent = "";
     byId("extension").hidden = true;
     byId("delayText").textContent = "";
     byId("sendDelay").removeAttribute("href");
@@ -479,7 +580,7 @@ function safeReturn(panel) {
     for (const id of ["sendPlan", "sendArrival"])
       byId(id).removeAttribute("href");
     byId("tripText").textContent = byId("arrival").textContent = "";
-    byId("calendar").onclick = null;
+    byId("calendar").onclick = byId("buddy").onclick = null;
   }
   byId("trip").oninput = clearPlan;
   byId("finish").onclick = () => {
@@ -523,8 +624,54 @@ function safeReturn(panel) {
     byId("sendPlan").href = sms + encodeURIComponent(plan);
     byId("sendArrival").href = sms + encodeURIComponent(arrival);
     byId("ready").hidden = false;
+    const optIn = byId("notifyMe");
+    const state = byId("alertState");
+    optIn.onchange = async () => {
+      if (!optIn.checked) {
+        state.textContent = "Reminders off.";
+        return;
+      }
+      try {
+        if (
+          !navigator.serviceWorker?.controller ||
+          (await Notification.requestPermission()) !== "granted"
+        )
+          throw Error();
+        if (optIn.checked)
+          state.textContent =
+            "Device reminders enabled. Keep this tab open and use a calendar backup.";
+      } catch {
+        optIn.checked = false;
+        state.textContent =
+          "Device alerts unavailable. Import the calendar reminder instead.";
+      }
+    };
+    let lastStage = 0;
     function tick() {
       const minutes = Math.ceil((when - Date.now()) / 60000);
+      const stage = minutes <= -15 ? 2 : minutes <= 0 ? 1 : 0;
+      if (
+        stage > lastStage &&
+        optIn.checked &&
+        "Notification" in window &&
+        Notification.permission === "granted"
+      ) {
+        lastStage = stage;
+        navigator.serviceWorker.ready
+          .then((reg) =>
+            reg.showNotification("SafeReturn", {
+              body:
+                stage === 1
+                  ? "Check in with your contact now."
+                  : "If you still need to check in, contact your person now.",
+              tag: "check-in",
+            }),
+          )
+          .catch(() => {
+            state.textContent =
+              "Reminder unavailable. Contact your person directly.";
+          });
+      }
       byId("timer").textContent =
         minutes > 0
           ? minutes + " min until check-in"
@@ -538,6 +685,14 @@ function safeReturn(panel) {
           when,
           title: "Check in with your trusted contact",
           advance: 10,
+        },
+      ]);
+    byId("buddy").onclick = () =>
+      saveCalendar("contact-reminders.ics", [
+        { when, title: "Check for the agreed arrival message" },
+        {
+          when: new Date(when.getTime() + 900000),
+          title: "If still missing check-in follow the agreed plan",
         },
       ]);
     byId("delay").onclick = () => {

@@ -1,0 +1,41 @@
+{
+  "name": "Nymrel Community Tools",
+  "short_name": "Nymrel",
+  "description": "Emergency plans, caregiving and community support.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#104e46",
+  "background_color": "#faf9f3",
+  "icons": [
+    {
+      "src": "app-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "app-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Lifeline",
+      "url": "./#lifeline"
+    },
+    {
+      "name": "CareCircle",
+      "url": "./#carecircle"
+    },
+    {
+      "name": "SafeReturn",
+      "url": "./#safereturn"
+    },
+    {
+      "name": "ReliefMap",
+      "url": "./#reliefmap"
+    }
+  ]
+}

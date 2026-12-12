@@ -16,9 +16,9 @@ card or saved PDF can read the numbers.
 
 ## Community tools
 
-[Open the community toolkit](https://nymrel-community-tools.vercel.app/) for
-emergency communication, caregiver handoffs, voluntary check-ins, Portland-area
-support and rail connections, and help reading paperwork.
+[Open the community toolkit](https://community.nymrel.com/) for
+emergency communication, caregiver handoffs, voluntary check-ins, US disaster shelters,
+Portland-area support and rail connections, and help reading paperwork.
 [Source, coverage and data updates](tools/community/README.md).
 
 ## What it does

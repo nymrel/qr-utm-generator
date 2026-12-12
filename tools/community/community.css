@@ -355,3 +355,34 @@ button:disabled {
     padding: 0.45rem 0;
   }
 }
+
+summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 0.8rem 0;
+}
+details,
+.columns + .panel {
+  margin-block: 1.25rem;
+}
+footer details {
+  width: 100%;
+  margin: 0;
+}
+#national {
+  max-height: 28rem;
+  overflow: auto;
+}
+#national:not(:empty) {
+  padding: 0.5rem;
+}
+#lifeline .panel,
+#carecircle .panel {
+  min-width: 0;
+}
+@media print {
+  .columns + .panel,
+  #ready details {
+    display: none;
+  }
+}
