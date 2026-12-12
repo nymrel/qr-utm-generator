@@ -7,8 +7,9 @@ menu, or sign brought someone in.
 
 ## Emergency contact card
 
-Open [the wallet card tool](tools/emergency-card/index.html) locally or serve it at
-`/tools/emergency-card/`. Print a primary contact and optional backup at 100% scale.
+[Make an emergency contact card](https://nymrel-emergency-card.vercel.app/)
+or open [the local tool](tools/emergency-card/index.html) in your browser.
+Print a primary contact and optional backup at 100% scale.
 The QR encodes a `tel:` link directly. Check it with your phone before use.
 The page works offline after loading and stores no entries. Anyone who has the
 card or saved PDF can read the numbers.
