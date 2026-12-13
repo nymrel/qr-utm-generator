@@ -10,6 +10,8 @@ const revision = execFileSync("git", ["rev-parse", "HEAD"], {
 }).trim();
 const paths = [
   "index.html",
+  "robots.txt",
+  "sitemap.xml",
   "app.webmanifest",
   "app-192.png",
   "app-512.png",
