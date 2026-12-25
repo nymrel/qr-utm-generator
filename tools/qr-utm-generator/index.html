@@ -677,13 +677,16 @@
     setActionBarVisible(linkReady);
   }
 
-  function resetQrPreview(message, status) {
+  function setQrStatus(status) {
+    if (qrStatus && qrStatus.textContent !== status) qrStatus.textContent = status;
+  }
+
+  function resetQrPreview(message) {
     currentQr = null;
     if (qrImg) { qrImg.removeAttribute('src'); qrImg.style.display = 'none'; }
     if (qrEmpty) qrEmpty.textContent = message;
     if (qrEmptyWrap) qrEmptyWrap.style.display = '';
     if (qrWrap) qrWrap.classList.remove('has-code');
-    if (qrStatus) qrStatus.textContent = status;
     if (qrCaption) { qrCaption.textContent = ''; qrCaption.hidden = true; }
     var canvas = document.getElementById('qrCanvas');
     if (canvas) { canvas.width = 0; canvas.height = 0; }
@@ -692,10 +695,11 @@
   function update() {
     if (!taggedUrlOut) return;
     currentTaggedUrl = '';
-    resetQrPreview(EMPTY_MSG, 'Waiting for input');
+    resetQrPreview(EMPTY_MSG);
 
     if (!isReady()) {
       taggedUrlOut.textContent = NOT_READY_MSG;
+      setQrStatus('Waiting for input');
       syncActions();
       return;
     }
@@ -704,7 +708,8 @@
     taggedUrlOut.textContent = currentTaggedUrl;
 
     if (!ENGINE_OK) {
-      resetQrPreview('QR generation is unavailable. Copy your tagged link, or refresh the page to try the QR again.', 'QR unavailable');
+      resetQrPreview('QR generation is unavailable. Copy your tagged link, or refresh the page to try the QR again.');
+      setQrStatus('QR unavailable');
       syncActions();
       return;
     }
@@ -722,13 +727,14 @@
       currentQr = { encoder: qr, size: size, ec: ec, url: currentTaggedUrl };
       if (qrEmptyWrap) qrEmptyWrap.style.display = 'none';
       if (qrWrap) qrWrap.classList.add('has-code');
-      if (qrStatus) qrStatus.textContent = 'Live';
+      setQrStatus('Live');
       if (qrCaption) {
         qrCaption.textContent = size + 'px PNG · Error correction ' + ec + ' · Test before printing';
         qrCaption.hidden = false;
       }
     } catch (e) {
-      resetQrPreview('QR generation failed. Shorten the URL or lower error correction; you can still copy the tagged link.', 'QR error');
+      resetQrPreview('QR generation failed. Shorten the URL or lower error correction; you can still copy the tagged link.');
+      setQrStatus('QR error');
     }
     syncActions();
   }

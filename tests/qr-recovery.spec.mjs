@@ -29,3 +29,11 @@ test('320px mobile recovery retains link action, no document overflow',async({pa
  await page.setViewportSize({width:320,height:568});await page.goto(path);await fill(page);await page.locator('#ecSelect').selectOption('H');await page.locator('#destUrl').fill(target+'a'.repeat(1300));await expect(page.locator('#qrStatus')).toHaveText('QR error');
  await expect(page.locator('#qrActionBar')).toBeVisible();await expect(page.locator('#copyUrlBtnMobile')).toBeEnabled();await expect(page.locator('#downloadPngBtnMobile')).toBeDisabled();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);await page.locator('#destUrl').fill(target);await expect(page.locator('#qrStatus')).toHaveText('Live');
 });
+test('live status only announces true state changes, not every input edit',async({page})=>{
+ await page.goto(path);await fill(page);await expect(page.locator('#qrStatus')).toHaveText('Live');
+ await page.evaluate(()=>{window.statusChangeCount=0;const node=document.getElementById('qrStatus');new MutationObserver(records=>{window.statusChangeCount+=records.length}).observe(node,{childList:true,characterData:true,subtree:true});});
+ await page.locator('#destUrl').fill(target+'updated');expect(await page.evaluate(()=>window.statusChangeCount)).toBe(0);
+ await page.locator('#utmCampaign').fill('');await expect(page.locator('#qrStatus')).toHaveText('Waiting for input');expect(await page.evaluate(()=>window.statusChangeCount)).toBe(1);
+ await page.locator('#destUrl').fill(target+'another');expect(await page.evaluate(()=>window.statusChangeCount)).toBe(1);
+ await page.locator('#utmCampaign').fill('winter');await expect(page.locator('#qrStatus')).toHaveText('Live');expect(await page.evaluate(()=>window.statusChangeCount)).toBe(2);
+});
