@@ -149,14 +149,8 @@
   }
   .qr-frame img { width: 300px; height: 300px; max-width: 100%; background: #fff; border-radius: 8px; padding: 12px; }
   .qr-frame .empty-state { padding: 1rem 1.2rem; }
-  .qr-frame.has-code::after {
-    content: ""; position: absolute; left: 10%; right: 10%; height: 2px; border-radius: 2px;
-    background: linear-gradient(90deg, transparent, var(--accent), transparent);
-    top: 10%; opacity: 0.9; animation: qr-scan 2.4s ease-in-out infinite; pointer-events: none;
-  }
-  @keyframes qr-scan { 0%, 100% { top: 10%; } 50% { top: 86%; } }
-  @media (prefers-reduced-motion: reduce) { .qr-frame.has-code::after { animation: none; opacity: 0; } }
-
+  .output { min-width: 0; }
+  .btn:disabled, .copybtn:disabled { opacity: 0.5; cursor: not-allowed; }
   .qr-caption { text-align: center; color: var(--ink-faint); font-size: 0.74rem; letter-spacing: 0.04em; margin: 0 0 1.3rem; }
 
   #logTableBody tr { animation: log-row-in 0.35s ease-out; }
@@ -288,7 +282,7 @@
           <span><span class="dot"></span>Tagged link &amp; QR code</span>
           <span style="display:flex;align-items:center;gap:8px">
             <span class="tag brass" id="exampleTag" hidden>Example data</span>
-            <span id="qrStatus" class="mono" style="font-size:0.68rem">Waiting for input</span>
+            <span id="qrStatus" role="status" aria-live="polite" aria-atomic="true" class="mono" style="font-size:0.68rem">Waiting for input</span>
           </span>
         </div>
         <div style="padding:1.6rem">
@@ -310,13 +304,13 @@
 
           <span class="lab">Tagged URL</span>
           <div class="codebox" style="margin-bottom:1.4rem">
-            <button class="copybtn" id="copyUrlIcon" type="button">Copy</button>
+            <button class="copybtn" id="copyUrlIcon" type="button" disabled>Copy</button>
             <pre id="taggedUrlOut">Fill in the destination URL, source, medium, and campaign to see your tagged link.</pre>
           </div>
 
           <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <button class="btn btn-primary" id="downloadPngBtn" type="button">Download PNG</button>
-            <button class="btn" id="copyUrlBtn" type="button">Copy tagged URL</button>
+            <button class="btn btn-primary" id="downloadPngBtn" type="button" disabled>Download PNG</button>
+            <button class="btn" id="copyUrlBtn" type="button" disabled>Copy tagged URL</button>
           </div>
         </div>
       </div>
@@ -324,8 +318,8 @@
   </section>
 
   <div class="action-bar" id="qrActionBar" hidden>
-    <button class="btn btn-primary" id="downloadPngBtnMobile" type="button">Download PNG</button>
-    <button class="btn" id="copyUrlBtnMobile" type="button">Copy link</button>
+    <button class="btn btn-primary" id="downloadPngBtnMobile" type="button" disabled>Download PNG</button>
+    <button class="btn" id="copyUrlBtnMobile" type="button" disabled>Copy link</button>
   </div>
 
   <section class="section wrap">
@@ -354,7 +348,7 @@
         <h2 style="margin-bottom:0">Every code you've saved</h2>
       </div>
       <div class="qr-log-actions">
-        <button class="btn" id="saveLogBtn" type="button">Save to log</button>
+        <button class="btn" id="saveLogBtn" type="button" disabled>Save to log</button>
         <button class="btn" id="exportCsvBtn" type="button">Export CSV</button>
         <button class="btn btn-ghost" id="clearLogBtn" type="button">Clear log</button>
       </div>
@@ -517,14 +511,8 @@
   var ENGINE_OK = typeof window.qrcode === 'function';
   var currentTaggedUrl = '';
 
-  if (!ENGINE_OK) {
-    var outPanel = document.querySelector('.output');
-    if (outPanel) {
-      outPanel.innerHTML =
-        '<div class="bench-head"><span><span class="dot"></span>Tagged link &amp; QR code</span></div>' +
-        '<div style="padding:1.6rem;color:var(--ink-dim)">The QR engine did not load, so codes cannot be generated right now. Refresh the page or check your connection — the rest of this page still works.</div>';
-    }
-  }
+  // The tagged link remains useful even if the independent encoder fails.
+  var currentQr = null;
 
   function sanitizeSlug(v) {
     return String(v || '')
@@ -665,52 +653,84 @@
     if (bar) bar.hidden = !on;
   }
 
+  function selectedSize() {
+    var value = (sizeSelect && sizeSelect.value) || '512';
+    return ['256', '512', '1024'].indexOf(value) >= 0 ? Number(value) : null;
+  }
+
+  function selectedEC() {
+    var value = (ecSelect && ecSelect.value) || 'M';
+    return ['L', 'M', 'Q', 'H'].indexOf(value) >= 0 ? value : null;
+  }
+
+  function syncActions() {
+    var linkReady = !!currentTaggedUrl;
+    [copyUrlBtn, copyUrlIcon, copyUrlBtnMobile, saveLogBtn].forEach(function (button) {
+      if (button) button.disabled = !linkReady;
+    });
+    [downloadPngBtn, downloadPngBtnMobile].forEach(function (button) {
+      if (!button) return;
+      button.disabled = !currentQr;
+      if (linkReady && !currentQr) button.setAttribute('aria-describedby', 'qrEmpty');
+      else button.removeAttribute('aria-describedby');
+    });
+    setActionBarVisible(linkReady);
+  }
+
+  function resetQrPreview(message, status) {
+    currentQr = null;
+    if (qrImg) { qrImg.removeAttribute('src'); qrImg.style.display = 'none'; }
+    if (qrEmpty) qrEmpty.textContent = message;
+    if (qrEmptyWrap) qrEmptyWrap.style.display = '';
+    if (qrWrap) qrWrap.classList.remove('has-code');
+    if (qrStatus) qrStatus.textContent = status;
+    if (qrCaption) { qrCaption.textContent = ''; qrCaption.hidden = true; }
+    var canvas = document.getElementById('qrCanvas');
+    if (canvas) { canvas.width = 0; canvas.height = 0; }
+  }
+
   function update() {
-    if (!ENGINE_OK || !taggedUrlOut) return;
+    if (!taggedUrlOut) return;
+    currentTaggedUrl = '';
+    resetQrPreview(EMPTY_MSG, 'Waiting for input');
 
     if (!isReady()) {
-      currentTaggedUrl = '';
       taggedUrlOut.textContent = NOT_READY_MSG;
-      if (qrImg) qrImg.style.display = 'none';
-      if (qrEmpty) qrEmpty.textContent = EMPTY_MSG;
-      if (qrEmptyWrap) qrEmptyWrap.style.display = '';
-      if (qrWrap) qrWrap.classList.remove('has-code');
-      if (qrStatus) qrStatus.textContent = 'Waiting for input';
-      if (qrCaption) qrCaption.hidden = true;
-      setActionBarVisible(false);
+      syncActions();
       return;
     }
 
     currentTaggedUrl = buildTaggedUrl();
     taggedUrlOut.textContent = currentTaggedUrl;
 
+    if (!ENGINE_OK) {
+      resetQrPreview('QR generation is unavailable. Copy your tagged link, or refresh the page to try the QR again.', 'QR unavailable');
+      syncActions();
+      return;
+    }
+
     try {
-      var qr = window.qrcode(0, ecSelect ? ecSelect.value : 'M');
+      var ec = selectedEC();
+      var size = selectedSize();
+      if (!ec || !size) throw new Error('Invalid QR options');
+      var qr = window.qrcode(0, ec);
       qr.addData(currentTaggedUrl);
       qr.make();
-      if (qrImg) {
-        qrImg.src = qr.createDataURL(6, 4);
-        qrImg.style.display = '';
-      }
+      if (qr.getModuleCount() + 8 > size) throw new Error('PNG too small for this QR');
+      var preview = qr.createDataURL(6, 4);
+      if (qrImg) { qrImg.src = preview; qrImg.style.display = ''; }
+      currentQr = { encoder: qr, size: size, ec: ec, url: currentTaggedUrl };
       if (qrEmptyWrap) qrEmptyWrap.style.display = 'none';
       if (qrWrap) qrWrap.classList.add('has-code');
       if (qrStatus) qrStatus.textContent = 'Live';
       if (qrCaption) {
-        var sizeVal = (sizeSelect && sizeSelect.value) || '512';
-        var ecVal = (ecSelect && ecSelect.value) || 'M';
-        qrCaption.textContent = sizeVal + 'px · survives logos: ' + ecVal;
+        qrCaption.textContent = size + 'px PNG · Error correction ' + ec + ' · Test before printing';
         qrCaption.hidden = false;
       }
-      setActionBarVisible(true);
     } catch (e) {
-      if (qrImg) qrImg.style.display = 'none';
-      if (qrEmpty) qrEmpty.textContent = 'Could not generate a QR code for that URL. Double-check it and try again.';
-      if (qrEmptyWrap) qrEmptyWrap.style.display = '';
-      if (qrWrap) qrWrap.classList.remove('has-code');
-      if (qrStatus) qrStatus.textContent = 'Error';
-      if (qrCaption) qrCaption.hidden = true;
-      setActionBarVisible(false);
+      resetQrPreview('QR generation failed. Shorten the URL or lower error correction; you can still copy the tagged link.', 'QR error');
     }
+    syncActions();
   }
 
   function copyTaggedUrl() {
@@ -722,43 +742,50 @@
   if (copyUrlBtnMobile) copyUrlBtnMobile.addEventListener('click', copyTaggedUrl);
 
   function downloadPng() {
-    if (!ENGINE_OK) { JB.toast('QR engine unavailable'); return; }
-    if (!currentTaggedUrl) { JB.toast('Fill in the required fields first'); return; }
-    var ec = ecSelect ? ecSelect.value : 'M';
-    var size = parseInt((sizeSelect && sizeSelect.value) || '512', 10);
-    var qr = window.qrcode(0, ec);
-    qr.addData(currentTaggedUrl);
-    qr.make();
-    var count = qr.getModuleCount();
-    var margin = 4;
-    var total = count + margin * 2;
-    var cell = Math.max(1, Math.floor(size / total));
-    var canvasSize = size; // exact advertised size; leftover pixels widen the quiet zone
-    var offset = Math.floor((size - cell * count) / 2);
-    var canvas = document.getElementById('qrCanvas');
-    if (!canvas) return;
-    canvas.width = canvasSize;
-    canvas.height = canvasSize;
-    var ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvasSize, canvasSize);
-    ctx.fillStyle = '#0b0b0e';
-    for (var row = 0; row < count; row++) {
-      for (var col = 0; col < count; col++) {
-        if (qr.isDark(row, col)) {
-          ctx.fillRect(offset + col * cell, offset + row * cell, cell, cell);
+    if (!currentQr || currentQr.url !== currentTaggedUrl ||
+        currentQr.size !== selectedSize() || currentQr.ec !== selectedEC()) {
+      JB.toast('Generate a QR code before downloading'); return;
+    }
+    var a = null;
+    try {
+      var qr = currentQr.encoder;
+      var size = currentQr.size;
+      var count = qr.getModuleCount();
+      var margin = 4;
+      var total = count + margin * 2;
+      var cell = Math.floor(size / total);
+      if (cell < 1) throw new Error('PNG too small');
+      var offset = Math.floor((size - cell * count) / 2);
+      var canvas = document.getElementById('qrCanvas');
+      if (!canvas) throw new Error('Canvas unavailable');
+      canvas.width = size;
+      canvas.height = size;
+      var ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas context unavailable');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#0b0b0e';
+      for (var row = 0; row < count; row++) {
+        for (var col = 0; col < count; col++) {
+          if (qr.isDark(row, col)) ctx.fillRect(offset + col * cell, offset + row * cell, cell, cell);
         }
       }
+      var dataUrl = canvas.toDataURL('image/png');
+      if (dataUrl.indexOf('data:image/png;') !== 0) throw new Error('PNG encoding failed');
+      a = document.createElement('a');
+      a.href = dataUrl;
+      var name = sanitizeSlug(campaignEl && campaignEl.value) || 'qr-code';
+      a.download = name + '-' + size + 'px.png';
+      document.body.appendChild(a);
+      a.click();
+      JB.toast('PNG download started');
+    } catch (e) {
+      JB.toast('Could not export PNG. Try downloading again.');
+    } finally {
+      if (a && a.parentNode) a.parentNode.removeChild(a);
+      var canvas = document.getElementById('qrCanvas');
+      if (canvas) { canvas.width = 0; canvas.height = 0; }
     }
-    var dataUrl = canvas.toDataURL('image/png');
-    var a = document.createElement('a');
-    a.href = dataUrl;
-    var name = sanitizeSlug(campaignEl && campaignEl.value) || 'qr-code';
-    a.download = name + '-' + size + 'px.png';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    JB.toast('PNG downloaded');
   }
   if (downloadPngBtn) downloadPngBtn.addEventListener('click', downloadPng);
   if (downloadPngBtnMobile) downloadPngBtnMobile.addEventListener('click', downloadPng);
