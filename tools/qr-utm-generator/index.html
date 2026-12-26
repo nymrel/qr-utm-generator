@@ -832,22 +832,71 @@
   }
 
   /* ---------- campaign log ---------- */
+  // Keep the rendered receipt separate from fresh storage. A row index only
+  // identifies the snapshot the user is looking at, never a newly loaded array.
+  var renderedLog = null;
   function loadLog() {
     try {
       var raw = localStorage.getItem(LOG_KEY);
-      var arr = raw ? JSON.parse(raw) : [];
-      return Array.isArray(arr) ? arr : [];
+      var arr = raw === null ? [] : JSON.parse(raw);
+      if (!Array.isArray(arr) || !arr.every(function (entry) {
+        return entry && typeof entry === 'object' && !Array.isArray(entry)
+          && typeof entry.url === 'string';
+      })) return null;
+      return { raw: raw, entries: arr };
     } catch (e) {
-      return [];
+      return null;
     }
   }
-  function persistLog(arr) {
-    try { localStorage.setItem(LOG_KEY, JSON.stringify(arr)); } catch (e) {}
+  function persistLog(snapshot, arr) {
+    try {
+      // Do not overwrite a newer log or unreadable data with a stale/empty one.
+      if (!snapshot || localStorage.getItem(LOG_KEY) !== snapshot.raw) return 'conflict';
+      var expected = JSON.stringify(arr);
+      localStorage.setItem(LOG_KEY, expected);
+      return localStorage.getItem(LOG_KEY) === expected ? 'ok' : 'unverified';
+    } catch (e) {
+      return 'unverified';
+    }
+  }
+
+  function logConflict() {
+    renderLog();
+    JB.toast('Campaign log changed. Review the current rows and try again.');
+  }
+  function logUnavailable() {
+    JB.toast('Campaign log could not be read or verified. No success was confirmed.');
+  }
+  function finishLogWrite(snapshot, entries, success) {
+    var result = persistLog(snapshot, entries);
+    if (result === 'conflict') { logConflict(); return; }
+    renderLog();
+    if (result === 'ok') JB.toast(success);
+    else logUnavailable();
+  }
+  function renderedRowIndex(snapshot, index) {
+    if (!renderedLog || !snapshot || !Number.isInteger(index) ||
+        index < 0 || index >= renderedLog.entries.length) return -1;
+    // With identical storage the displayed position is still authoritative.
+    if (renderedLog.raw === snapshot.raw) return index;
+    // Existing logs need no migration. Resolve the exact full record only
+    // when it is unambiguous in both snapshots. Identical duplicate records,
+    // removed rows, or changed fields require a refreshed deliberate action.
+    var needle = JSON.stringify(renderedLog.entries[index]);
+    var oldMatches = renderedLog.entries.filter(function (entry) {
+      return JSON.stringify(entry) === needle;
+    });
+    var matches = [];
+    snapshot.entries.forEach(function (entry, i) {
+      if (JSON.stringify(entry) === needle) matches.push(i);
+    });
+    return oldMatches.length === 1 && matches.length === 1 ? matches[0] : -1;
   }
 
   function renderLog() {
     if (!logTableBody) return;
-    var entries = loadLog();
+    renderedLog = loadLog();
+    var entries = renderedLog ? renderedLog.entries : [];
     logTableBody.innerHTML = '';
 
     if (!entries.length) {
@@ -855,7 +904,9 @@
       var emptyTd = document.createElement('td');
       emptyTd.colSpan = 4;
       emptyTd.style.color = 'var(--ink-dim)';
-      emptyTd.textContent = 'Nothing logged yet — codes you save land here.';
+      emptyTd.textContent = renderedLog
+        ? 'Nothing logged yet — codes you save land here.'
+        : 'Campaign log unavailable. Your saved data may still be present.';
       emptyTr.appendChild(emptyTd);
       logTableBody.appendChild(emptyTr);
       return;
@@ -904,16 +955,17 @@
       var copyBtn = e.target.closest && e.target.closest('[data-log-copy]');
       var delBtn = e.target.closest && e.target.closest('[data-log-del]');
       if (!copyBtn && !delBtn) return;
-      var entries = loadLog();
+      var snapshot = loadLog();
+      if (!snapshot) { renderLog(); logUnavailable(); return; }
+      var selected = copyBtn || delBtn;
+      var i = renderedRowIndex(snapshot, Number(selected.getAttribute(copyBtn ? 'data-log-copy' : 'data-log-del')));
+      if (i < 0) { logConflict(); return; }
       if (copyBtn) {
-        var i = parseInt(copyBtn.getAttribute('data-log-copy'), 10);
-        if (entries[i]) JB.copy(entries[i].url, 'Tagged URL copied');
-      } else if (delBtn) {
-        var j = parseInt(delBtn.getAttribute('data-log-del'), 10);
-        entries.splice(j, 1);
-        persistLog(entries);
-        renderLog();
-        JB.toast('Removed from log');
+        JB.copy(snapshot.entries[i].url, 'Tagged URL copied');
+      } else {
+        var entries = snapshot.entries.slice();
+        entries.splice(i, 1);
+        finishLogWrite(snapshot, entries, 'Removed from log');
       }
     });
   }
@@ -921,15 +973,15 @@
   if (saveLogBtn) {
     saveLogBtn.addEventListener('click', function () {
       if (!currentTaggedUrl) { JB.toast('Fill in the required fields first'); return; }
-      var entries = loadLog();
+      var snapshot = loadLog();
+      if (!snapshot) { renderLog(); logUnavailable(); return; }
+      var entries = snapshot.entries.slice();
       entries.unshift({
         name: sanitizeSlug(campaignEl && campaignEl.value) || 'untitled',
         url: currentTaggedUrl,
         date: new Date().toISOString().slice(0, 10)
       });
-      persistLog(entries);
-      renderLog();
-      JB.toast('Saved to campaign log');
+      finishLogWrite(snapshot, entries, 'Saved to campaign log');
     });
   }
 
@@ -941,7 +993,10 @@
   }
   if (exportCsvBtn) {
     exportCsvBtn.addEventListener('click', function () {
-      var entries = loadLog();
+      var snapshot = loadLog();
+      if (!snapshot) { renderLog(); logUnavailable(); return; }
+      if (!renderedLog || renderedLog.raw !== snapshot.raw) { logConflict(); return; }
+      var entries = snapshot.entries;
       if (!entries.length) { JB.toast('Nothing to export yet'); return; }
       var rows = [['Campaign', 'Tagged URL', 'Date'].map(csvField).join(',')];
       entries.forEach(function (e) {
@@ -953,9 +1008,10 @@
 
   if (clearLogBtn) {
     clearLogBtn.addEventListener('click', function () {
-      persistLog([]);
-      renderLog();
-      JB.toast('Campaign log cleared');
+      var snapshot = loadLog();
+      if (!snapshot) { renderLog(); logUnavailable(); return; }
+      if (!renderedLog || renderedLog.raw !== snapshot.raw) { logConflict(); return; }
+      finishLogWrite(snapshot, [], 'Campaign log cleared');
     });
   }
 
